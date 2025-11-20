@@ -1,0 +1,20 @@
+version: '3.8'
+
+services:
+  redis:
+    image: redis:alpine
+    restart: always
+
+  judge-app:
+    build: .
+    environment:
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+    ports:
+      - "8000:8000"
+    volumes:
+      # 1. Mount the Codebase (Read-Only recommended)
+      - /Users/ipriyam26/Programming/claude/master:/app/jira_mcp_codebase:ro
+      # 2. Mount local temp dir if you want to persist uploads (optional)
+      # - ./temp_data:/app/temp_data:rw
+    depends_on:
+      - redis

@@ -1,0 +1,11 @@
+fastapi
+uvicorn
+celery
+redis
+pydantic
+langchain
+langchain-anthropic
+langchain-community
+langchain-experimental
+langgraph
+python-multipart

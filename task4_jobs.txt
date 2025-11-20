@@ -1,0 +1,34 @@
+Task 4 GPT-5 Run Job IDs
+==========================
+
+task4_run_3: 41eb912a-a063-4426-9c95-8b758fca437b
+task4_run_2: 0946f9c7-1a04-437a-a133-6811788d6ec2
+task4_run_5: cddf84ad-dc2c-484e-8c6e-84e2319f8431
+task4_run_4: 55de14dc-b22e-40e3-842d-f49dc13f8c90
+task4_run_8: 0c921157-fe5b-4332-9a6b-40b653d4857b
+task4_run_7: 46349860-3896-4889-b61e-2b9a156833cc
+task4_run_6: 0ed0b9ec-7a43-4922-aa6b-23c5628c0ca2
+task4_run_1: 249dfb8a-5869-4d0c-ae74-2f9c3d769f8e
+
+Download URLs:
+--------------
+http://localhost:8000/download/41eb912a-a063-4426-9c95-8b758fca437b
+http://localhost:8000/download/0946f9c7-1a04-437a-a133-6811788d6ec2
+http://localhost:8000/download/cddf84ad-dc2c-484e-8c6e-84e2319f8431
+http://localhost:8000/download/55de14dc-b22e-40e3-842d-f49dc13f8c90
+http://localhost:8000/download/0c921157-fe5b-4332-9a6b-40b653d4857b
+http://localhost:8000/download/46349860-3896-4889-b61e-2b9a156833cc
+http://localhost:8000/download/0ed0b9ec-7a43-4922-aa6b-23c5628c0ca2
+http://localhost:8000/download/249dfb8a-5869-4d0c-ae74-2f9c3d769f8e
+
+Status URLs:
+------------
+http://localhost:8000/result/41eb912a-a063-4426-9c95-8b758fca437b
+http://localhost:8000/result/0946f9c7-1a04-437a-a133-6811788d6ec2
+http://localhost:8000/result/cddf84ad-dc2c-484e-8c6e-84e2319f8431
+http://localhost:8000/result/55de14dc-b22e-40e3-842d-f49dc13f8c90
+http://localhost:8000/result/0c921157-fe5b-4332-9a6b-40b653d4857b
+http://localhost:8000/result/46349860-3896-4889-b61e-2b9a156833cc
+http://localhost:8000/result/0ed0b9ec-7a43-4922-aa6b-23c5628c0ca2
+http://localhost:8000/result/249dfb8a-5869-4d0c-ae74-2f9c3d769f8e
+
