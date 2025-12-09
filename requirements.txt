@@ -5,7 +5,13 @@ redis
 pydantic
 langchain
 langchain-anthropic
+langchain-openai
+langchain-google-genai
 langchain-community
 langchain-experimental
 langgraph
 python-multipart
+mcp
+langchain-mcp-adapters
+requests
+tenacity

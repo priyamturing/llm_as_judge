@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Log Viewer</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-primary: #0a0a0f;
+            --bg-secondary: #12121a;
+            --bg-card: #1a1a24;
+            --border: #2a2a3a;
+            --text-primary: #f0f0f5;
+            --text-secondary: #8888a0;
+            --text-muted: #555566;
+            --accent: #6366f1;
+            --success: #10b981;
+            --warning: #f59e0b;
+            --error: #ef4444;
+            --info: #0ea5e9;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Outfit', sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .header {
+            background: var(--bg-secondary);
+            border-bottom: 1px solid var(--border);
+            padding: 16px 24px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .header h1 {
+            font-size: 18px;
+            font-weight: 600;
+        }
+
+        .header-badge {
+            font-size: 11px;
+            font-weight: 600;
+            padding: 4px 12px;
+            border-radius: 20px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .header-badge.pending { background: rgba(245, 158, 11, 0.15); color: var(--warning); }
+        .header-badge.success { background: rgba(16, 185, 129, 0.15); color: var(--success); }
+        .header-badge.failed { background: rgba(239, 68, 68, 0.15); color: var(--error); }
+
+        .header-meta {
+            font-size: 12px;
+            color: var(--text-secondary);
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        .header-actions {
+            display: flex;
+            gap: 12px;
+        }
+
+        .btn {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 8px 16px;
+            font-size: 13px;
+            color: var(--text-primary);
+            cursor: pointer;
+            transition: all 0.15s;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-family: inherit;
+        }
+
+        .btn:hover {
+            background: var(--accent);
+            border-color: var(--accent);
+        }
+
+        .btn.primary {
+            background: var(--accent);
+            border-color: var(--accent);
+        }
+
+        .log-container {
+            flex: 1;
+            padding: 16px 24px;
+            overflow-y: auto;
+        }
+
+        .log-content {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 13px;
+            line-height: 1.7;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+
+        .log-line {
+            padding: 2px 0;
+            border-radius: 2px;
+        }
+
+        .log-line:hover {
+            background: rgba(255, 255, 255, 0.03);
+        }
+
+        .log-line.step {
+            color: var(--accent);
+            font-weight: 600;
+            margin-top: 12px;
+            padding: 8px 12px;
+            background: rgba(99, 102, 241, 0.1);
+            border-radius: 6px;
+            border-left: 3px solid var(--accent);
+        }
+
+        .log-line.info { color: var(--info); }
+        .log-line.warning { color: var(--warning); }
+        .log-line.error { color: var(--error); }
+        .log-line.success { color: var(--success); }
+        .log-line.tool { color: #a78bfa; }
+        .log-line.result { color: #34d399; }
+        .log-line.response { color: #fbbf24; }
+        .log-line.summary { 
+            color: var(--success); 
+            background: rgba(16, 185, 129, 0.1);
+            padding: 8px 12px;
+            border-radius: 6px;
+            margin-top: 8px;
+        }
+
+        .log-line.divider {
+            color: var(--text-muted);
+            text-align: center;
+            margin: 16px 0;
+        }
+
+        .stats-bar {
+            background: var(--bg-secondary);
+            border-top: 1px solid var(--border);
+            padding: 12px 24px;
+            display: flex;
+            gap: 24px;
+            font-size: 12px;
+            color: var(--text-secondary);
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        .stat {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .stat-value {
+            color: var(--text-primary);
+            font-weight: 600;
+        }
+
+        .loading {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 60px;
+            color: var(--text-muted);
+        }
+
+        .spinner {
+            width: 32px;
+            height: 32px;
+            border: 3px solid var(--border);
+            border-top-color: var(--accent);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            margin-bottom: 16px;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .auto-scroll-indicator {
+            position: fixed;
+            bottom: 70px;
+            right: 24px;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 8px 16px;
+            font-size: 12px;
+            color: var(--text-secondary);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+
+        .auto-scroll-indicator:hover {
+            background: var(--accent);
+            color: white;
+        }
+
+        .auto-scroll-indicator.active {
+            background: var(--accent);
+            color: white;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div class="header-left">
+            <h1>📖 <span id="jobLabel">Log Viewer</span></h1>
+            <span class="header-badge pending" id="statusBadge">Pending</span>
+            <span class="header-meta" id="taskIdDisplay"></span>
+        </div>
+        <div class="header-actions">
+            <button class="btn" id="downloadBtn" style="display: none;">
+                📥 Download Report
+            </button>
+            <button class="btn" onclick="window.close()">
+                ✕ Close
+            </button>
+        </div>
+    </div>
+
+    <div class="log-container" id="logContainer">
+        <div class="loading" id="loadingState">
+            <div class="spinner"></div>
+            <div>Connecting to log stream...</div>
+        </div>
+        <div class="log-content" id="logContent"></div>
+    </div>
+
+    <div class="auto-scroll-indicator active" id="autoScrollToggle">
+        <span>⬇️ Auto-scroll</span>
+    </div>
+
+    <div class="stats-bar">
+        <div class="stat">
+            <span>Lines:</span>
+            <span class="stat-value" id="lineCount">0</span>
+        </div>
+        <div class="stat">
+            <span>Steps:</span>
+            <span class="stat-value" id="stepCount">0</span>
+        </div>
+        <div class="stat">
+            <span>Updated:</span>
+            <span class="stat-value" id="lastUpdate">-</span>
+        </div>
+    </div>
+
+    <script>
+        const params = new URLSearchParams(window.location.search);
+        const taskId = params.get('task_id');
+        const label = params.get('label');
+
+        let autoScroll = true;
+        let pollInterval = null;
+        let lastLogLength = 0;
+
+        document.getElementById('jobLabel').textContent = label || 'Log Viewer';
+        document.getElementById('taskIdDisplay').textContent = taskId ? taskId.slice(0, 12) + '...' : '';
+        document.title = `Logs: ${label || taskId?.slice(0, 8) || 'Unknown'}`;
+
+        const container = document.getElementById('logContainer');
+        const logContent = document.getElementById('logContent');
+        const loadingState = document.getElementById('loadingState');
+
+        container.addEventListener('scroll', () => {
+            const isAtBottom = container.scrollHeight - container.scrollTop <= container.clientHeight + 50;
+            if (!isAtBottom && autoScroll) {
+                autoScroll = false;
+                document.getElementById('autoScrollToggle').classList.remove('active');
+            }
+        });
+
+        document.getElementById('autoScrollToggle').addEventListener('click', () => {
+            autoScroll = !autoScroll;
+            document.getElementById('autoScrollToggle').classList.toggle('active', autoScroll);
+            if (autoScroll) {
+                container.scrollTop = container.scrollHeight;
+            }
+        });
+
+        function formatLogLine(line) {
+            let cls = '';
+            
+            if (line.includes('[STEP]') || line.includes('STEP ')) cls = 'step';
+            else if (line.includes('[INFO]')) cls = 'info';
+            else if (line.includes('[WARNING]') || line.includes('⚠️')) cls = 'warning';
+            else if (line.includes('[ERROR]') || line.includes('❌')) cls = 'error';
+            else if (line.includes('[TOOL]') || line.includes('🔧')) cls = 'tool';
+            else if (line.includes('[RESULT]') || line.includes('✅')) cls = 'result';
+            else if (line.includes('[RESPONSE]') || line.includes('💭')) cls = 'response';
+            else if (line.includes('[SUMMARY]') || line.includes('SUMMARY')) cls = 'summary';
+            else if (line.includes('════') || line.includes('────') || line.includes('****')) cls = 'divider';
+            else if (line.includes('COMPLETED') || line.includes('✨')) cls = 'success';
+
+            return `<div class="log-line ${cls}">${escapeHtml(line)}</div>`;
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        async function fetchLogs() {
+            if (!taskId) return;
+
+            try {
+                const res = await fetch(`/logs/${taskId}`);
+                const data = await res.json();
+
+                loadingState.style.display = 'none';
+
+                if (data.logs && data.logs.length > lastLogLength) {
+                    const newContent = data.logs.slice(lastLogLength);
+                    const lines = newContent.split('\n').filter(l => l.trim());
+                    
+                    lines.forEach(line => {
+                        logContent.innerHTML += formatLogLine(line);
+                    });
+
+                    lastLogLength = data.logs.length;
+                    
+                    document.getElementById('lineCount').textContent = data.total_lines || 0;
+                    document.getElementById('stepCount').textContent = (data.logs.match(/STEP \d+/g) || []).length;
+                    document.getElementById('lastUpdate').textContent = new Date().toLocaleTimeString();
+
+                    if (autoScroll) {
+                        container.scrollTop = container.scrollHeight;
+                    }
+                }
+
+                // Check job status
+                const statusRes = await fetch(`/result/${taskId}`);
+                const statusData = await statusRes.json();
+                const status = statusData.status?.toLowerCase() || 'pending';
+
+                const badge = document.getElementById('statusBadge');
+                badge.className = `header-badge ${status}`;
+                badge.textContent = status.charAt(0).toUpperCase() + status.slice(1);
+
+                if (status === 'success') {
+                    document.getElementById('downloadBtn').style.display = 'flex';
+                    document.getElementById('downloadBtn').onclick = () => {
+                        window.location.href = `/download/${taskId}`;
+                    };
+                }
+
+                if (status === 'success' || status === 'failed') {
+                    clearInterval(pollInterval);
+                }
+
+            } catch (e) {
+                console.error('Error fetching logs:', e);
+            }
+        }
+
+        fetchLogs();
+        pollInterval = setInterval(fetchLogs, 2000);
+
+        window.addEventListener('beforeunload', () => {
+            clearInterval(pollInterval);
+        });
+    </script>
+</body>
+</html>

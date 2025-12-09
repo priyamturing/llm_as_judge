@@ -9,12 +9,20 @@ services:
     build: .
     environment:
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - GOOGLE_API_KEY=${GOOGLE_API_KEY}
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY}
+      - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY}
+      - STATIC_DIR=/app/frontend
+      - TEMP_DATA_DIR=/app/temp_data
     ports:
       - "8000:8000"
     volumes:
-      # 1. Mount the Codebase (Read-Only recommended)
       - /Users/ipriyam26/Programming/claude/master:/app/jira_mcp_codebase:ro
-      # 2. Mount local temp dir if you want to persist uploads (optional)
-      # - ./temp_data:/app/temp_data:rw
+      - /Users/ipriyam26/Programming/claude/master/mcp_databases:/app/jira_mcp_codebase/mcp_databases:rw
+      - ./temp_data:/app/temp_data:rw
+      - ./task_250.json:/app/task_250.json:ro
+      - ./tool_schema.json:/app/tool_schema.json:ro
+      - /Users/ipriyam26/Programming/claude/master/jira.db:/app/jira.db:ro
     depends_on:
       - redis

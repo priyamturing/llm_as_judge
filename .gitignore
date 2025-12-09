@@ -14,3 +14,6 @@ __pycache__
 *.pywzzzz
 .DS_Store
 .env
+*.md
+*.json
+temp_data

@@ -1,0 +1,1183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LLM Judge</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-primary: #0a0a0f;
+            --bg-secondary: #12121a;
+            --bg-card: #1a1a24;
+            --bg-elevated: #22222e;
+            --border: #2a2a3a;
+            --border-focus: #4f46e5;
+            --text-primary: #f0f0f5;
+            --text-secondary: #8888a0;
+            --text-muted: #555566;
+            --accent: #6366f1;
+            --accent-hover: #818cf8;
+            --accent-glow: rgba(99, 102, 241, 0.3);
+            --success: #10b981;
+            --warning: #f59e0b;
+            --error: #ef4444;
+            --gradient-1: linear-gradient(135deg, #6366f1 0%, #8b5cf6 50%, #d946ef 100%);
+            --gradient-2: linear-gradient(135deg, #0ea5e9 0%, #6366f1 100%);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            line-height: 1.6;
+        }
+
+        .app {
+            display: grid;
+            grid-template-columns: 380px 1fr;
+            min-height: 100vh;
+        }
+
+        .sidebar {
+            background: var(--bg-secondary);
+            border-right: 1px solid var(--border);
+            padding: 24px;
+            overflow-y: auto;
+            position: sticky;
+            top: 0;
+            height: 100vh;
+        }
+
+        .main {
+            padding: 24px 32px;
+            overflow-y: auto;
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 32px;
+        }
+
+        .logo-icon {
+            width: 40px;
+            height: 40px;
+            background: var(--gradient-1);
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+        }
+
+        .logo h1 {
+            font-size: 22px;
+            font-weight: 700;
+            background: var(--gradient-1);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .status-bar {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 12px 16px;
+            margin-bottom: 24px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--success);
+            animation: pulse 2s infinite;
+        }
+
+        .status-dot.offline { background: var(--error); animation: none; }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .status-text {
+            font-size: 13px;
+            color: var(--text-secondary);
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        .section-title {
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            color: var(--text-muted);
+            margin-bottom: 12px;
+        }
+
+        .form-section {
+            margin-bottom: 24px;
+        }
+
+        .form-group {
+            margin-bottom: 16px;
+        }
+
+        .form-group label {
+            display: block;
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--text-secondary);
+            margin-bottom: 6px;
+        }
+
+        .form-group input[type="text"],
+        .form-group textarea,
+        .form-group select {
+            width: 100%;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 10px 14px;
+            font-size: 14px;
+            color: var(--text-primary);
+            font-family: inherit;
+            transition: all 0.2s;
+        }
+
+        .form-group input:focus,
+        .form-group textarea:focus,
+        .form-group select:focus {
+            outline: none;
+            border-color: var(--border-focus);
+            box-shadow: 0 0 0 3px var(--accent-glow);
+        }
+
+        .form-group textarea {
+            resize: vertical;
+            min-height: 80px;
+        }
+
+        .file-drop {
+            border: 2px dashed var(--border);
+            border-radius: 10px;
+            padding: 24px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            background: var(--bg-card);
+        }
+
+        .file-drop:hover, .file-drop.dragover {
+            border-color: var(--accent);
+            background: rgba(99, 102, 241, 0.05);
+        }
+
+        .file-drop.has-file {
+            border-color: var(--success);
+            background: rgba(16, 185, 129, 0.05);
+        }
+
+        .file-drop-icon {
+            font-size: 32px;
+            margin-bottom: 8px;
+        }
+
+        .file-drop-text {
+            font-size: 13px;
+            color: var(--text-secondary);
+        }
+
+        .file-drop-name {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 12px;
+            color: var(--success);
+            margin-top: 8px;
+        }
+
+        .file-drop input {
+            display: none;
+        }
+
+        .strategy-selector {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            margin-bottom: 16px;
+        }
+
+        .strategy-btn {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 12px 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+            text-align: center;
+        }
+
+        .strategy-btn:hover {
+            border-color: var(--text-muted);
+        }
+
+        .strategy-btn.active {
+            border-color: var(--accent);
+            background: rgba(99, 102, 241, 0.1);
+        }
+
+        .strategy-btn .icon {
+            font-size: 20px;
+            margin-bottom: 4px;
+        }
+
+        .strategy-btn .name {
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        .strategy-btn .desc {
+            font-size: 10px;
+            color: var(--text-muted);
+        }
+
+        .model-selector {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 12px;
+        }
+
+        .model-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-bottom: 12px;
+        }
+
+        .model-chip {
+            background: var(--bg-elevated);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 6px 10px;
+            font-size: 11px;
+            font-family: 'JetBrains Mono', monospace;
+            cursor: pointer;
+            transition: all 0.15s;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .model-chip:hover {
+            border-color: var(--text-muted);
+        }
+
+        .model-chip.selected {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: white;
+        }
+
+        .model-chip .provider {
+            font-size: 9px;
+            padding: 2px 5px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 3px;
+            text-transform: uppercase;
+        }
+
+        .model-chip.selected .provider {
+            background: rgba(255,255,255,0.2);
+        }
+
+        .openrouter-input {
+            display: flex;
+            gap: 8px;
+            padding-top: 12px;
+            border-top: 1px solid var(--border);
+        }
+
+        .openrouter-input input {
+            flex: 1;
+            background: var(--bg-elevated);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 8px 12px;
+            font-size: 12px;
+            font-family: 'JetBrains Mono', monospace;
+            color: var(--text-primary);
+        }
+
+        .openrouter-input input:focus {
+            outline: none;
+            border-color: var(--border-focus);
+        }
+
+        .openrouter-input button {
+            background: var(--bg-elevated);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 8px 12px;
+            font-size: 12px;
+            color: var(--text-primary);
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+
+        .openrouter-input button:hover {
+            background: var(--accent);
+            border-color: var(--accent);
+        }
+
+        .selected-models {
+            margin-top: 12px;
+            padding-top: 12px;
+            border-top: 1px solid var(--border);
+        }
+
+        .selected-models-title {
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-bottom: 8px;
+        }
+
+        .selected-tag {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: var(--accent);
+            border-radius: 4px;
+            padding: 4px 8px;
+            font-size: 11px;
+            font-family: 'JetBrains Mono', monospace;
+            margin: 2px;
+        }
+
+        .selected-tag .remove {
+            cursor: pointer;
+            opacity: 0.7;
+        }
+
+        .selected-tag .remove:hover {
+            opacity: 1;
+        }
+
+        .submit-btn {
+            width: 100%;
+            background: var(--gradient-1);
+            border: none;
+            border-radius: 10px;
+            padding: 14px;
+            font-size: 14px;
+            font-weight: 600;
+            color: white;
+            cursor: pointer;
+            transition: all 0.2s;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .submit-btn:hover:not(:disabled) {
+            transform: translateY(-1px);
+            box-shadow: 0 8px 24px var(--accent-glow);
+        }
+
+        .submit-btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .submit-btn .spinner {
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            border: 2px solid rgba(255,255,255,0.3);
+            border-top-color: white;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            margin-right: 8px;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .message {
+            padding: 12px;
+            border-radius: 8px;
+            font-size: 13px;
+            margin-bottom: 16px;
+            display: none;
+        }
+
+        .message.show { display: block; }
+        .message.success { background: rgba(16, 185, 129, 0.15); color: var(--success); border: 1px solid rgba(16, 185, 129, 0.3); }
+        .message.error { background: rgba(239, 68, 68, 0.15); color: var(--error); border: 1px solid rgba(239, 68, 68, 0.3); }
+
+        .main-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 24px;
+        }
+
+        .main-header h2 {
+            font-size: 24px;
+            font-weight: 600;
+        }
+
+        .header-actions {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+        }
+
+        .auto-refresh-toggle {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+            color: var(--text-secondary);
+        }
+
+        .toggle {
+            width: 40px;
+            height: 22px;
+            background: var(--bg-elevated);
+            border-radius: 11px;
+            position: relative;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .toggle.active {
+            background: var(--accent);
+        }
+
+        .toggle::after {
+            content: '';
+            position: absolute;
+            width: 16px;
+            height: 16px;
+            background: white;
+            border-radius: 50%;
+            top: 3px;
+            left: 3px;
+            transition: all 0.2s;
+        }
+
+        .toggle.active::after {
+            left: 21px;
+        }
+
+        .refresh-btn {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 8px 16px;
+            font-size: 13px;
+            color: var(--text-primary);
+            cursor: pointer;
+            transition: all 0.15s;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .refresh-btn:hover {
+            background: var(--bg-elevated);
+        }
+
+        .jobs-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+            gap: 16px;
+        }
+
+        .job-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 20px;
+            transition: all 0.2s;
+        }
+
+        .job-card:hover {
+            border-color: var(--text-muted);
+            transform: translateY(-2px);
+        }
+
+        .job-card.success { border-left: 3px solid var(--success); }
+        .job-card.pending { border-left: 3px solid var(--warning); }
+        .job-card.failed { border-left: 3px solid var(--error); }
+
+        .job-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 12px;
+        }
+
+        .job-label {
+            font-size: 16px;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        .job-badge {
+            font-size: 11px;
+            font-weight: 600;
+            padding: 4px 10px;
+            border-radius: 20px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .job-badge.success { background: rgba(16, 185, 129, 0.15); color: var(--success); }
+        .job-badge.pending { background: rgba(245, 158, 11, 0.15); color: var(--warning); }
+        .job-badge.failed { background: rgba(239, 68, 68, 0.15); color: var(--error); }
+
+        .job-meta {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+
+        .job-meta-item {
+            font-size: 12px;
+            color: var(--text-secondary);
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .job-meta-item code {
+            font-family: 'JetBrains Mono', monospace;
+            background: var(--bg-elevated);
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 11px;
+        }
+
+        .job-models {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px;
+            margin-bottom: 16px;
+        }
+
+        .job-model-tag {
+            font-size: 10px;
+            font-family: 'JetBrains Mono', monospace;
+            background: var(--bg-elevated);
+            border: 1px solid var(--border);
+            padding: 3px 8px;
+            border-radius: 4px;
+            color: var(--text-secondary);
+        }
+
+        .job-actions {
+            display: flex;
+            gap: 8px;
+        }
+
+        .job-action-btn {
+            flex: 1;
+            background: var(--bg-elevated);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 10px;
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--text-primary);
+            cursor: pointer;
+            transition: all 0.15s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+        }
+
+        .job-action-btn:hover {
+            background: var(--accent);
+            border-color: var(--accent);
+        }
+
+        .job-action-btn.primary {
+            background: var(--accent);
+            border-color: var(--accent);
+        }
+
+        .job-action-btn.primary:hover {
+            background: var(--accent-hover);
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: var(--text-muted);
+        }
+
+        .empty-state-icon {
+            font-size: 48px;
+            margin-bottom: 16px;
+            opacity: 0.5;
+        }
+
+        .empty-state h3 {
+            font-size: 18px;
+            font-weight: 500;
+            color: var(--text-secondary);
+            margin-bottom: 8px;
+        }
+
+        @media (max-width: 900px) {
+            .app {
+                grid-template-columns: 1fr;
+            }
+            .sidebar {
+                position: relative;
+                height: auto;
+                border-right: none;
+                border-bottom: 1px solid var(--border);
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="app">
+        <aside class="sidebar">
+            <div class="logo">
+                <div class="logo-icon">⚖️</div>
+                <h1>LLM Judge</h1>
+        </div>
+
+            <div class="status-bar">
+                <div class="status-dot" id="statusDot"></div>
+                <span class="status-text" id="statusText">Connecting...</span>
+        </div>
+
+            <div id="formMessage" class="message"></div>
+
+            <div class="form-section">
+                <div class="section-title">Upload Trace</div>
+                    <div class="form-group">
+                    <div class="file-drop" id="fileDrop">
+                        <div class="file-drop-icon">📄</div>
+                        <div class="file-drop-text">Drop JSON trace file or click to browse</div>
+                        <div class="file-drop-name" id="fileName"></div>
+                        <input type="file" id="traceFile" accept=".json">
+                    </div>
+                    </div>
+                    <div class="form-group">
+                    <label>Run Label</label>
+                    <input type="text" id="runLabel" placeholder="e.g., task_250_test">
+                    </div>
+                    </div>
+
+            <div class="form-section">
+                <div class="section-title">Strategy</div>
+                <div class="strategy-selector">
+                    <div class="strategy-btn active" data-strategy="single">
+                        <div class="icon">🎯</div>
+                        <div class="name">Single</div>
+                        <div class="desc">One model</div>
+            </div>
+                    <div class="strategy-btn" data-strategy="parallel">
+                        <div class="icon">⚡</div>
+                        <div class="name">Parallel</div>
+                        <div class="desc">All outputs</div>
+        </div>
+                    <div class="strategy-btn" data-strategy="consensus">
+                        <div class="icon">🤝</div>
+                        <div class="name">Consensus</div>
+                        <div class="desc">Aggregated</div>
+                    </div>
+                </div>
+                    </div>
+
+            <div class="form-section">
+                <div class="section-title">Models</div>
+                <div class="model-selector">
+                    <div class="model-chips" id="modelChips"></div>
+                    <div class="openrouter-input">
+                        <input type="text" id="openrouterModel" placeholder="openrouter/provider/model">
+                        <button type="button" id="addOpenRouter">+ Add</button>
+                    </div>
+                    <div class="selected-models" id="selectedModelsSection" style="display: none;">
+                        <div class="selected-models-title">Selected Models:</div>
+                        <div id="selectedModels"></div>
+                    </div>
+                </div>
+                    </div>
+
+            <div class="form-section">
+                <div class="section-title">Extra Context (Optional)</div>
+                    <div class="form-group">
+                    <textarea id="extraContext" placeholder="Additional instructions for the analysis..."></textarea>
+                    </div>
+                    </div>
+                    
+            <button class="submit-btn" id="submitBtn">
+                Run Analysis
+                    </button>
+        </aside>
+
+        <main class="main">
+            <div class="main-header">
+                <h2>Analysis Jobs</h2>
+                <div class="header-actions">
+                    <div class="auto-refresh-toggle">
+                        <span>Auto-refresh</span>
+                        <div class="toggle active" id="autoRefreshToggle"></div>
+                    </div>
+                    <button class="refresh-btn" id="refreshBtn">
+                        🔄 Refresh
+                    </button>
+                </div>
+            </div>
+
+            <div class="jobs-grid" id="jobsGrid">
+                <div class="empty-state">
+                    <div class="empty-state-icon">📊</div>
+                    <h3>No jobs yet</h3>
+                    <p>Submit a trace file to start analyzing</p>
+            </div>
+        </div>
+        </main>
+    </div>
+
+    <script>
+        const API_BASE = '';
+        let availableModels = [];
+        let selectedModels = new Set();
+        let selectedStrategy = 'single';
+        let trackedJobs = new Map();
+        let autoRefreshEnabled = true;
+        let autoRefreshInterval = null;
+        let openLogWindows = new Map();
+
+        async function init() {
+            await checkHealth();
+            await loadModels();
+            await loadJobs();
+            setupEventListeners();
+            startAutoRefresh();
+        }
+
+        async function checkHealth() {
+            try {
+                const res = await fetch(`${API_BASE}/health`);
+                const data = await res.json();
+                document.getElementById('statusDot').classList.remove('offline');
+                document.getElementById('statusText').textContent = `${data.worker_count} worker${data.worker_count !== 1 ? 's' : ''} online`;
+            } catch (e) {
+                document.getElementById('statusDot').classList.add('offline');
+                document.getElementById('statusText').textContent = 'Offline';
+            }
+        }
+
+        async function loadModels() {
+            try {
+                const res = await fetch(`${API_BASE}/models`);
+                const data = await res.json();
+                availableModels = data.models.filter(m => !m.name.includes('<'));
+                renderModelChips();
+            } catch (e) {
+                console.error('Failed to load models:', e);
+            }
+        }
+
+        function renderModelChips() {
+            const container = document.getElementById('modelChips');
+            const providers = {};
+            
+            availableModels.forEach(m => {
+                if (!providers[m.provider]) providers[m.provider] = [];
+                providers[m.provider].push(m);
+            });
+
+            container.innerHTML = Object.entries(providers).map(([provider, models]) => 
+                models.map(m => `
+                    <div class="model-chip ${selectedModels.has(m.name) ? 'selected' : ''}" data-model="${m.name}">
+                        <span class="provider">${provider.slice(0, 3)}</span>
+                        ${m.name.split('-').slice(-2).join('-')}
+                    </div>
+                `).join('')
+            ).join('');
+
+            document.querySelectorAll('.model-chip').forEach(chip => {
+                chip.addEventListener('click', () => toggleModel(chip.dataset.model));
+            });
+        }
+
+        function toggleModel(modelName) {
+            if (selectedModels.has(modelName)) {
+                selectedModels.delete(modelName);
+            } else {
+                selectedModels.add(modelName);
+            }
+            renderModelChips();
+            renderSelectedModels();
+        }
+
+        function renderSelectedModels() {
+            const section = document.getElementById('selectedModelsSection');
+            const container = document.getElementById('selectedModels');
+            
+            if (selectedModels.size === 0) {
+                section.style.display = 'none';
+                    return;
+                }
+
+            section.style.display = 'block';
+            container.innerHTML = Array.from(selectedModels).map(m => `
+                <span class="selected-tag">
+                    ${m}
+                    <span class="remove" onclick="toggleModel('${m}')">×</span>
+                </span>
+            `).join('');
+        }
+
+        function addOpenRouterModel() {
+            const input = document.getElementById('openrouterModel');
+            let model = input.value.trim();
+            if (!model) return;
+            
+            if (!model.startsWith('openrouter/')) {
+                model = 'openrouter/' + model;
+            }
+            
+            selectedModels.add(model);
+            input.value = '';
+            renderSelectedModels();
+        }
+
+        function setupEventListeners() {
+            // Strategy selector
+            document.querySelectorAll('.strategy-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    document.querySelectorAll('.strategy-btn').forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    selectedStrategy = btn.dataset.strategy;
+                });
+            });
+
+            // File drop
+            const fileDrop = document.getElementById('fileDrop');
+            const fileInput = document.getElementById('traceFile');
+
+            fileDrop.addEventListener('click', () => fileInput.click());
+            fileDrop.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                fileDrop.classList.add('dragover');
+            });
+            fileDrop.addEventListener('dragleave', () => fileDrop.classList.remove('dragover'));
+            fileDrop.addEventListener('drop', (e) => {
+                e.preventDefault();
+                fileDrop.classList.remove('dragover');
+                if (e.dataTransfer.files.length) {
+                    fileInput.files = e.dataTransfer.files;
+                    handleFileSelect();
+                }
+            });
+            fileInput.addEventListener('change', handleFileSelect);
+
+            // OpenRouter add
+            document.getElementById('addOpenRouter').addEventListener('click', addOpenRouterModel);
+            document.getElementById('openrouterModel').addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') addOpenRouterModel();
+            });
+
+            // Submit
+            document.getElementById('submitBtn').addEventListener('click', submitAnalysis);
+
+            // Refresh
+            document.getElementById('refreshBtn').addEventListener('click', loadJobs);
+            document.getElementById('autoRefreshToggle').addEventListener('click', toggleAutoRefresh);
+        }
+
+        function handleFileSelect() {
+            const file = document.getElementById('traceFile').files[0];
+            const fileDrop = document.getElementById('fileDrop');
+            const fileName = document.getElementById('fileName');
+            
+            if (file) {
+                fileDrop.classList.add('has-file');
+                fileName.textContent = file.name;
+                } else {
+                fileDrop.classList.remove('has-file');
+                fileName.textContent = '';
+            }
+        }
+
+        function toggleAutoRefresh() {
+            autoRefreshEnabled = !autoRefreshEnabled;
+            document.getElementById('autoRefreshToggle').classList.toggle('active', autoRefreshEnabled);
+            if (autoRefreshEnabled) {
+                startAutoRefresh();
+            } else {
+                stopAutoRefresh();
+            }
+        }
+
+        function startAutoRefresh() {
+            stopAutoRefresh();
+            autoRefreshInterval = setInterval(loadJobs, 5000);
+        }
+
+        function stopAutoRefresh() {
+            if (autoRefreshInterval) {
+                clearInterval(autoRefreshInterval);
+                autoRefreshInterval = null;
+            }
+        }
+
+        async function submitAnalysis() {
+            const file = document.getElementById('traceFile').files[0];
+            const label = document.getElementById('runLabel').value.trim();
+            const extraContext = document.getElementById('extraContext').value.trim();
+            const btn = document.getElementById('submitBtn');
+            const msg = document.getElementById('formMessage');
+
+            if (!file) {
+                showMessage('Please select a trace file', 'error');
+                return;
+            }
+
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner"></span> Submitting...';
+
+            const formData = new FormData();
+            formData.append('trace_file', file);
+            formData.append('agent_type', 'forensic');
+            formData.append('strategy', selectedStrategy);
+            
+            if (label) formData.append('label', label);
+            if (extraContext) formData.append('extra_context', extraContext);
+            
+            const models = Array.from(selectedModels);
+            if (models.length > 0) {
+                formData.append('models', models.join(','));
+            }
+
+            try {
+                const res = await fetch(`${API_BASE}/analyze`, {
+                    method: 'POST',
+                    body: formData
+                });
+                const data = await res.json();
+
+                if (res.ok) {
+                    showMessage(`Job submitted: ${data.task_id.slice(0, 8)}...`, 'success');
+                    trackedJobs.set(data.task_id, {
+                        timestamp: Date.now(),
+                        label: label,
+                        agent_type: 'forensic',
+                        strategy: selectedStrategy,
+                        models: models
+                    });
+                    
+                    // Reset form
+                    document.getElementById('traceFile').value = '';
+                    document.getElementById('runLabel').value = '';
+                    document.getElementById('extraContext').value = '';
+                    handleFileSelect();
+                    
+                    await loadJobs();
+                    openLogWindow(data.task_id, label);
+                    } else {
+                    showMessage(data.message || 'Submission failed', 'error');
+                }
+            } catch (e) {
+                showMessage('Error: ' + e.message, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Run Analysis';
+            }
+        }
+
+        function showMessage(text, type) {
+            const msg = document.getElementById('formMessage');
+            msg.textContent = text;
+            msg.className = `message show ${type}`;
+            setTimeout(() => msg.classList.remove('show'), 5000);
+        }
+
+        async function loadJobs() {
+            try {
+                const res = await fetch(`${API_BASE}/queue`);
+                const data = await res.json();
+                
+                for (const task of (data.tasks || [])) {
+                    if (!trackedJobs.has(task.task_id)) {
+                        trackedJobs.set(task.task_id, {
+                            timestamp: Date.now(),
+                            label: null,
+                            agent_type: 'forensic'
+                        });
+                    }
+                }
+            } catch (e) {
+                console.error('Failed to load queue:', e);
+                }
+
+            await renderJobs();
+        }
+
+        async function renderJobs() {
+            const grid = document.getElementById('jobsGrid');
+            const jobs = [];
+
+            for (const [taskId, meta] of trackedJobs) {
+                try {
+                    const res = await fetch(`${API_BASE}/result/${taskId}`);
+                    const job = await res.json();
+                    job.task_id = taskId;
+                    job.tracked_since = meta.timestamp;
+                    job.label = job.label || meta.label;
+                    job.meta_strategy = meta.strategy;
+                    job.meta_models = meta.models;
+                    jobs.push(job);
+                } catch (e) {
+                    console.error(`Error fetching ${taskId}:`, e);
+                }
+            }
+
+            if (jobs.length === 0) {
+                grid.innerHTML = `
+                    <div class="empty-state">
+                        <div class="empty-state-icon">📊</div>
+                        <h3>No jobs yet</h3>
+                        <p>Submit a trace file to start analyzing</p>
+                    </div>
+                `;
+                return;
+            }
+
+            jobs.sort((a, b) => b.tracked_since - a.tracked_since);
+            grid.innerHTML = jobs.map(renderJobCard).join('');
+        }
+
+        function renderJobCard(job) {
+            const status = job.status?.toLowerCase() || 'pending';
+            const label = job.label || 'Unlabeled';
+            const timeAgo = getTimeAgo(job.tracked_since);
+            const strategy = job.meta_strategy || 'single';
+            const models = job.meta_models || [];
+
+            let actions = '';
+            if (status === 'success') {
+                actions = `
+                    <button class="job-action-btn primary" onclick="downloadReport('${job.task_id}')">
+                        📥 Download
+                    </button>
+                    <button class="job-action-btn" onclick="viewReport('${job.task_id}')">
+                        👁️ Preview
+                    </button>
+                `;
+            } else if (status === 'pending') {
+                actions = `
+                    <button class="job-action-btn primary" onclick="openLogWindow('${job.task_id}', '${label}')">
+                        📖 View Logs
+                    </button>
+                `;
+            }
+
+            return `
+                <div class="job-card ${status}">
+                    <div class="job-header">
+                        <div class="job-label">${label}</div>
+                        <span class="job-badge ${status}">${status}</span>
+                        </div>
+                    <div class="job-meta">
+                        <div class="job-meta-item">
+                            <span>🎯</span>
+                            <code>${strategy}</code>
+                    </div>
+                        <div class="job-meta-item">
+                            <span>🕐</span>
+                            ${timeAgo}
+                    </div>
+                        <div class="job-meta-item">
+                            <span>🔑</span>
+                            <code>${job.task_id?.slice(0, 8)}...</code>
+                        </div>
+                    </div>
+                    ${models.length ? `
+                        <div class="job-models">
+                            ${models.map(m => `<span class="job-model-tag">${m}</span>`).join('')}
+                        </div>
+                    ` : ''}
+                    <div class="job-actions">
+                        ${actions}
+                    </div>
+                </div>
+            `;
+        }
+
+        function getTimeAgo(ts) {
+            const s = Math.floor((Date.now() - ts) / 1000);
+            if (s < 60) return `${s}s ago`;
+            const m = Math.floor(s / 60);
+            if (m < 60) return `${m}m ago`;
+            const h = Math.floor(m / 60);
+            return `${h}h ago`;
+        }
+
+        async function downloadReport(taskId) {
+            try {
+                const res = await fetch(`${API_BASE}/download/${taskId}`);
+                const blob = await res.blob();
+                const url = window.URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `report_${taskId.slice(0, 8)}.md`;
+                document.body.appendChild(a);
+                a.click();
+                window.URL.revokeObjectURL(url);
+                document.body.removeChild(a);
+            } catch (e) {
+                alert('Download failed: ' + e.message);
+            }
+        }
+
+        async function viewReport(taskId) {
+            try {
+                const res = await fetch(`${API_BASE}/result/${taskId}`);
+                const data = await res.json();
+                alert(`${data.report_preview || 'No preview'}\n\n--- ${data.full_report_length || 0} chars total ---`);
+            } catch (e) {
+                alert('Error: ' + e.message);
+            }
+        }
+
+        function openLogWindow(taskId, label) {
+            const url = `/static/log_viewer.html?task_id=${taskId}&label=${encodeURIComponent(label || '')}`;
+            const win = window.open(url, `logs_${taskId}`, 'width=900,height=700');
+            openLogWindows.set(taskId, win);
+        }
+
+        init();
+        setInterval(checkHealth, 30000);
+    </script>
+</body>
+</html>
