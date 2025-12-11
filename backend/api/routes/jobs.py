@@ -184,9 +184,21 @@ def get_logs(task_id: str, lines: int = 500):
     if not base_dir:
         return {"error": "Task metadata not found", "logs": "", "message": "Task not found or not started yet"}
     
-    log_path = os.path.join(base_dir, "execution.log")
+    # Check for different log file names (different evaluation types use different names)
+    possible_log_names = [
+        "verifier_execution.log",
+        "prompt_execution.log",
+        "execution.log"
+    ]
     
-    if not os.path.exists(log_path):
+    log_path = None
+    for log_name in possible_log_names:
+        candidate = os.path.join(base_dir, log_name)
+        if os.path.exists(candidate):
+            log_path = candidate
+            break
+    
+    if not log_path:
         return {"logs": "", "message": "No logs generated yet", "total_lines": 0, "showing_lines": 0}
     
     try:
@@ -211,7 +223,23 @@ async def stream_logs(task_id: str):
             yield f"data: {json.dumps({'error': 'Task not found'})}\n\n"
             return
         
-        log_path = os.path.join(base_dir, "execution.log")
+        # Check for different log file names
+        possible_log_names = [
+            "verifier_execution.log",
+            "prompt_execution.log",
+            "execution.log"
+        ]
+        
+        log_path = None
+        for log_name in possible_log_names:
+            candidate = os.path.join(base_dir, log_name)
+            if os.path.exists(candidate):
+                log_path = candidate
+                break
+        
+        if not log_path:
+            # Wait for log file to be created
+            log_path = os.path.join(base_dir, "execution.log")  # Default fallback
         last_size = 0
         task_completed = False
         

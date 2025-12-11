@@ -11,6 +11,8 @@ from backend.strategies.base import ExecutionStrategy
 import backend.agents.forensic
 import backend.agents.mcp_tool
 import backend.agents.harness_evaluator
+import backend.agents.prompt_evaluator
+import backend.agents.verifier_evaluator
 
 
 @celery_app.task(bind=True, max_retries=2)
@@ -151,7 +153,7 @@ def process_analysis(
         raise self.retry(exc=e, countdown=5 * (self.request.retries + 1))
 
 
-@celery_app.task(bind=True, max_retries=2)
+@celery_app.task(bind=True, max_retries=2, soft_time_limit=2700, time_limit=3000)
 def process_harness_evaluation(
     self,
     run_id: str,
@@ -245,6 +247,212 @@ def process_harness_evaluation(
     
     except Exception as e:
         print(f"[{run_id}] Failed: {e}")
+        import traceback
+        traceback.print_exc()
+        raise self.retry(exc=e, countdown=5 * (self.request.retries + 1))
+
+
+@celery_app.task(bind=True, max_retries=2, soft_time_limit=2700, time_limit=3000)
+def process_prompt_evaluation(
+    self,
+    run_id: str,
+    base_dir: str,
+    harness_path: str,
+    seed_db_path: str,
+    tool_schema_path: str,
+    label: Optional[str] = None,
+    extra_context: Optional[str] = None,
+    strategy: str = "single",
+    models: Optional[List[str]] = None
+):
+    output_path = os.path.join(base_dir, "prompt_report.md")
+    log_path = os.path.join(base_dir, "prompt_execution.log")
+    
+    try:
+        with open(log_path, "w") as f:
+            timestamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            f.write(f"[{timestamp}] [INIT] Prompt evaluation started - Run ID: {run_id}\n")
+            f.write(f"[{timestamp}] [INIT] Strategy: {strategy}\n")
+            f.write(f"[{timestamp}] [INIT] Models: {models or ['default']}\n")
+            if label:
+                f.write(f"[{timestamp}] [INIT] Label: {label}\n")
+    except Exception as e:
+        print(f"Warning: Could not initialize log file: {e}")
+    
+    label_path = os.path.join(base_dir, "label.txt")
+    if not label and os.path.exists(label_path):
+        with open(label_path, "r") as f:
+            label = f.read().strip()
+    
+    extra_context_path = os.path.join(base_dir, "extra_context.txt")
+    if not extra_context and os.path.exists(extra_context_path):
+        with open(extra_context_path, "r") as f:
+            extra_context = f.read().strip()
+    
+    try:
+        label_str = f" [{label}]" if label else ""
+        print(f"[{run_id}]{label_str} Starting Prompt Evaluation ({strategy})...")
+        print(f"[{run_id}] Harness: {harness_path}")
+        print(f"[{run_id}] Seed DB: {seed_db_path}")
+        print(f"[{run_id}] Tool Schema: {tool_schema_path}")
+        if extra_context:
+            print(f"[{run_id}] Extra Context Provided: {len(extra_context)} characters")
+        if models:
+            print(f"[{run_id}] Models: {models}")
+        
+        context = AgentContext(
+            extra_context=extra_context,
+            log_file_path=log_path,
+            harness_path=harness_path,
+            seed_db_path=seed_db_path,
+            tool_schema_path=tool_schema_path
+        )
+        
+        if strategy == "single":
+            model_name = models[0] if models else None
+            
+            from backend.agents.prompt_evaluator import PromptEvaluatorAgent
+            agent = PromptEvaluatorAgent(
+                context=context,
+                model_name=model_name
+            )
+            
+            report = agent.run()
+            structured_scores = agent.get_structured_scores()
+        else:
+            effective_strategy = "prompt_consensus" if strategy == "consensus" else strategy
+            execution_strategy = ExecutionStrategy.get_strategy(effective_strategy)
+            from backend.agents.prompt_evaluator import PromptEvaluatorAgent
+            
+            result = execution_strategy.execute(
+                agent_class=PromptEvaluatorAgent,
+                context=context,
+                models=models or []
+            )
+            
+            report = result.final_output
+            structured_scores = result.metadata.get("consensus_scores") or result.metadata.get("structured_scores")
+        
+        with open(output_path, "w") as f:
+            f.write(report)
+        
+        return {
+            "status": "Success",
+            "report": report,
+            "output_path": output_path,
+            "run_id": run_id,
+            "label": label,
+            "agent_type": "prompt_evaluator",
+            "strategy": strategy,
+            "models": models,
+            "structured_scores": structured_scores.model_dump() if hasattr(structured_scores, 'model_dump') else structured_scores
+        }
+    
+    except Exception as e:
+        print(f"[{run_id}] Prompt Evaluation Failed: {e}")
+        import traceback
+        traceback.print_exc()
+        raise self.retry(exc=e, countdown=5 * (self.request.retries + 1))
+
+
+@celery_app.task(bind=True, max_retries=2, soft_time_limit=2700, time_limit=3000)
+def process_verifier_evaluation(
+    self,
+    run_id: str,
+    base_dir: str,
+    harness_path: str,
+    seed_db_path: str,
+    tool_schema_path: str,
+    label: Optional[str] = None,
+    extra_context: Optional[str] = None,
+    strategy: str = "single",
+    models: Optional[List[str]] = None
+):
+    output_path = os.path.join(base_dir, "verifier_report.md")
+    log_path = os.path.join(base_dir, "verifier_execution.log")
+    
+    try:
+        with open(log_path, "w") as f:
+            timestamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            f.write(f"[{timestamp}] [INIT] Verifier evaluation started - Run ID: {run_id}\n")
+            f.write(f"[{timestamp}] [INIT] Strategy: {strategy}\n")
+            f.write(f"[{timestamp}] [INIT] Models: {models or ['default']}\n")
+            if label:
+                f.write(f"[{timestamp}] [INIT] Label: {label}\n")
+    except Exception as e:
+        print(f"Warning: Could not initialize log file: {e}")
+    
+    label_path = os.path.join(base_dir, "label.txt")
+    if not label and os.path.exists(label_path):
+        with open(label_path, "r") as f:
+            label = f.read().strip()
+    
+    extra_context_path = os.path.join(base_dir, "extra_context.txt")
+    if not extra_context and os.path.exists(extra_context_path):
+        with open(extra_context_path, "r") as f:
+            extra_context = f.read().strip()
+    
+    try:
+        label_str = f" [{label}]" if label else ""
+        print(f"[{run_id}]{label_str} Starting Verifier Evaluation ({strategy})...")
+        print(f"[{run_id}] Harness: {harness_path}")
+        print(f"[{run_id}] Seed DB: {seed_db_path}")
+        print(f"[{run_id}] Tool Schema: {tool_schema_path}")
+        if extra_context:
+            print(f"[{run_id}] Extra Context Provided: {len(extra_context)} characters")
+        if models:
+            print(f"[{run_id}] Models: {models}")
+        
+        context = AgentContext(
+            extra_context=extra_context,
+            log_file_path=log_path,
+            harness_path=harness_path,
+            seed_db_path=seed_db_path,
+            tool_schema_path=tool_schema_path
+        )
+        
+        if strategy == "single":
+            model_name = models[0] if models else None
+            
+            from backend.agents.verifier_evaluator import VerifierEvaluatorAgent
+            agent = VerifierEvaluatorAgent(
+                context=context,
+                model_name=model_name
+            )
+            
+            report = agent.run()
+            structured_scores = agent.get_structured_scores()
+        else:
+            effective_strategy = "verifier_consensus" if strategy == "consensus" else strategy
+            execution_strategy = ExecutionStrategy.get_strategy(effective_strategy)
+            from backend.agents.verifier_evaluator import VerifierEvaluatorAgent
+            
+            result = execution_strategy.execute(
+                agent_class=VerifierEvaluatorAgent,
+                context=context,
+                models=models or []
+            )
+            
+            report = result.final_output
+            structured_scores = result.metadata.get("consensus_scores") or result.metadata.get("structured_scores")
+        
+        with open(output_path, "w") as f:
+            f.write(report)
+        
+        return {
+            "status": "Success",
+            "report": report,
+            "output_path": output_path,
+            "run_id": run_id,
+            "label": label,
+            "agent_type": "verifier_evaluator",
+            "strategy": strategy,
+            "models": models,
+            "structured_scores": structured_scores.model_dump() if hasattr(structured_scores, 'model_dump') else structured_scores
+        }
+    
+    except Exception as e:
+        print(f"[{run_id}] Verifier Evaluation Failed: {e}")
         import traceback
         traceback.print_exc()
         raise self.retry(exc=e, countdown=5 * (self.request.retries + 1))

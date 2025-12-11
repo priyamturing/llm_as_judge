@@ -61,64 +61,83 @@ class LLMFactory:
     
     @staticmethod
     def _create_by_provider(config: LLMConfig, **override_kwargs) -> BaseChatModel:
+        request_timeout = override_kwargs.pop("request_timeout", 120)
+        max_retries = override_kwargs.pop("max_retries", 2)
+        
         kwargs: dict = {
             "model": config.model,
             "temperature": override_kwargs.get("temperature", config.default_temperature),
+            "max_retries": max_retries,
             **config.extra_kwargs,
             **override_kwargs
         }
         
         if config.provider == "anthropic":
-            return LLMFactory._create_anthropic(config, kwargs)
+            return LLMFactory._create_anthropic(config, kwargs, request_timeout)
         elif config.provider == "openai":
-            return LLMFactory._create_openai(config, kwargs)
+            return LLMFactory._create_openai(config, kwargs, request_timeout)
         elif config.provider == "google":
-            return LLMFactory._create_google(config, kwargs)
+            return LLMFactory._create_google(config, kwargs, request_timeout)
         elif config.provider == "deepseek":
-            return LLMFactory._create_deepseek(config, kwargs)
+            return LLMFactory._create_deepseek(config, kwargs, request_timeout)
         elif config.provider == "openrouter":
-            return LLMFactory._create_openrouter(config, kwargs)
+            return LLMFactory._create_openrouter(config, kwargs, request_timeout)
+        elif config.provider == "xai":
+            return LLMFactory._create_xai(config, kwargs, request_timeout)
         else:
             raise ValueError(f"Unknown provider: {config.provider}")
     
     @staticmethod
-    def _create_anthropic(config: LLMConfig, kwargs: dict) -> BaseChatModel:
+    def _create_anthropic(config: LLMConfig, kwargs: dict, request_timeout: int) -> BaseChatModel:
         from langchain_anthropic import ChatAnthropic
         
+        kwargs["default_request_timeout"] = request_timeout
+        
         if config.supports_thinking and config.thinking_budget > 0:
+            thinking_budget = kwargs.pop("thinking_budget", config.thinking_budget)
             kwargs["thinking"] = {
                 "type": "enabled",
-                "budget_tokens": kwargs.pop("thinking_budget", config.thinking_budget)
+                "budget_tokens": thinking_budget
             }
+            # Anthropic requires max_tokens > thinking.budget_tokens
+            # Set max_tokens to thinking_budget + output buffer if not already set
+            if "max_tokens" not in kwargs:
+                kwargs["max_tokens"] = thinking_budget + 8000
         
         kwargs.pop("thinking_budget", None)
         
         return ChatAnthropic(**kwargs)
     
     @staticmethod
-    def _create_openai(config: LLMConfig, kwargs: dict) -> BaseChatModel:
+    def _create_openai(config: LLMConfig, kwargs: dict, request_timeout: int) -> BaseChatModel:
         from langchain_openai import ChatOpenAI
         
+        kwargs["request_timeout"] = request_timeout
         kwargs.pop("thinking_budget", None)
-        
         if config.reasoning_level.value != "none":
+            kwargs["output_version"] = "responses/v1"
+            kwargs["include"] = ["reasoning.encrypted_content"]
+            kwargs["use_responses_api"] = True
+            kwargs["extra_body"] = {"use_encrypted_content": True}
             kwargs["model_kwargs"] = kwargs.get("model_kwargs", {})
             kwargs["model_kwargs"]["reasoning_effort"] = config.reasoning_level.value
         
         return ChatOpenAI(**kwargs)
     
     @staticmethod
-    def _create_google(config: LLMConfig, kwargs: dict) -> BaseChatModel:
+    def _create_google(config: LLMConfig, kwargs: dict, request_timeout: int) -> BaseChatModel:
         from langchain_google_genai import ChatGoogleGenerativeAI
         
+        kwargs["timeout"] = request_timeout
         kwargs.pop("thinking_budget", None)
         
         return ChatGoogleGenerativeAI(**kwargs)
     
     @staticmethod
-    def _create_deepseek(config: LLMConfig, kwargs: dict) -> BaseChatModel:
+    def _create_deepseek(config: LLMConfig, kwargs: dict, request_timeout: int) -> BaseChatModel:
         from langchain_openai import ChatOpenAI
         
+        kwargs["request_timeout"] = request_timeout
         kwargs.pop("thinking_budget", None)
         kwargs["base_url"] = "https://api.deepseek.com/v1"
         kwargs["api_key"] = os.getenv("DEEPSEEK_API_KEY")
@@ -126,9 +145,11 @@ class LLMFactory:
         return ChatOpenAI(**kwargs)
     
     @staticmethod
-    def _create_openrouter(config: LLMConfig, kwargs: dict) -> BaseChatModel:
+    def _create_openrouter(config: LLMConfig, kwargs: dict, request_timeout: int):
         from langchain_openai import ChatOpenAI
+        from backend.llm.openrouter_wrapper import OpenRouterWithTimeout
         
+        max_retries = kwargs.pop("max_retries", 2)
         kwargs.pop("thinking_budget", None)
         kwargs["base_url"] = "https://openrouter.ai/api/v1"
         kwargs["api_key"] = os.getenv("OPENROUTER_API_KEY")
@@ -136,5 +157,24 @@ class LLMFactory:
             "HTTP-Referer": os.getenv("OPENROUTER_REFERER", "https://github.com/llm-judge"),
             "X-Title": os.getenv("OPENROUTER_TITLE", "LLM Judge")
         }
+        kwargs["max_retries"] = 0  # Disable internal retries, wrapper handles it
         
-        return ChatOpenAI(**kwargs)
+        base_model = ChatOpenAI(**kwargs)
+        return OpenRouterWithTimeout(base_model, timeout=request_timeout, max_retries=max_retries)
+    
+    @staticmethod
+    def _create_xai(config: LLMConfig, kwargs: dict, request_timeout: int) -> BaseChatModel:
+        from langchain_xai import ChatXAI
+        
+        kwargs["timeout"] = request_timeout
+        kwargs.pop("thinking_budget", None)
+        kwargs["api_key"] = os.getenv("XAI_API_KEY")
+        
+        # Grok-4 reasoning support
+        if "grok-4" in config.model.lower() and "reasoning" not in config.model.lower():
+            kwargs["output_version"] = "responses/v1"
+            kwargs["include"] = ["reasoning.encrypted_content"]
+            kwargs["use_responses_api"] = True
+            kwargs["extra_body"] = {"use_encrypted_content": True}
+        
+        return ChatXAI(**kwargs)

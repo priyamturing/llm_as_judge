@@ -138,4 +138,3 @@ class HarnessEvaluationScoresSchema(BaseModel):
     prompt_scores: PromptScoresSchema
     verifier_scores: List[SingleVerifierScoresSchema]
     overall_assessment: str
-

@@ -102,6 +102,16 @@ LLMRegistry.register("claude-3.5-sonnet", LLMConfig(
     default_temperature=1.0
 ))
 
+LLMRegistry.register("claude-opus-4-5", LLMConfig(
+    provider="anthropic",
+    model="claude-opus-4-5",
+    display_name="Claude Opus 4.5",
+    supports_tools=True,
+    supports_thinking=True,
+    thinking_budget=10000,  # Reduced to avoid exceeding 200k context with large prompts
+    default_temperature=1.0
+))
+
 LLMRegistry.register("gpt-4o", LLMConfig(
     provider="openai",
     model="gpt-4o",
@@ -142,7 +152,7 @@ LLMRegistry.register("o3-mini", LLMConfig(
 
 LLMRegistry.register("gpt-5.1", LLMConfig(
     provider="openai",
-    model="gpt-5.1",
+    model="gpt-5.1-2025-11-13",
     display_name="GPT-5.1 (Reasoning High)",
     supports_tools=True,
     supports_thinking=True,
@@ -160,42 +170,16 @@ LLMRegistry.register("gpt-5.1-codex", LLMConfig(
     default_temperature=1.0
 ))
 
-LLMRegistry.register("gemini-2.0-flash", LLMConfig(
-    provider="google",
-    model="gemini-2.0-flash",
-    display_name="Gemini 2.0 Flash",
-    supports_tools=True,
-    supports_thinking=True,
-    default_temperature=1.0
-))
-
-LLMRegistry.register("gemini-1.5-pro", LLMConfig(
-    provider="google",
-    model="gemini-1.5-pro",
-    display_name="Gemini 1.5 Pro",
-    supports_tools=True,
-    supports_thinking=True,
-    default_temperature=1.0
-))
-
-LLMRegistry.register("deepseek-chat", LLMConfig(
-    provider="deepseek",
-    model="deepseek-chat",
-    display_name="DeepSeek Chat",
-    supports_tools=True,
-    supports_thinking=False,
-    default_temperature=1.0
-))
-
-LLMRegistry.register("deepseek-reasoner", LLMConfig(
-    provider="deepseek",
-    model="deepseek-reasoner",
-    display_name="DeepSeek Reasoner (R1)",
+LLMRegistry.register("grok-4-1-fast-reasoning", LLMConfig(
+    provider="xai",
+    model="grok-4-1-fast-reasoning",
+    display_name="Grok 4.1 Fast Reasoning (xAI)",
     supports_tools=True,
     supports_thinking=True,
     reasoning_level=ReasoningLevel.HIGH,
     default_temperature=1.0
 ))
+
 
 
 def get_llm(name: str) -> Optional[LLMConfig]:

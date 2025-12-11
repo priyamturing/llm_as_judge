@@ -10,12 +10,12 @@ from backend.llm.factory import LLMFactory
 
 
 class PromptClarityScore(BaseModel):
-    score: Literal[1, 2, 3] = Field(description="Score for Clarity & Completeness: 1=Ambiguous, 2=Partially Clear, 3=Crystal-Clear/Complete. NOTE: A prompt is NOT incomplete if the missing info can be fetched via available tools.")
+    score: int = Field(ge=1, le=3, description="Score for Clarity & Completeness: 1=Ambiguous, 2=Partially Clear, 3=Crystal-Clear/Complete. NOTE: A prompt is NOT incomplete if the missing info can be fetched via available tools.")
     reason: str = Field(description="Specific justification for the score with evidence from the prompt")
 
 
 class PromptRealismScore(BaseModel):
-    score: Literal[1, 2, 3] = Field(description="Score for Realism: 1=Unrealistic, 2=Somewhat Realistic, 3=Realistic")
+    score: int = Field(ge=1, le=3, description="Score for Realism: 1=Unrealistic, 2=Somewhat Realistic, 3=Realistic")
     reason: str = Field(description="Specific justification for the score with evidence from the prompt")
 
 
@@ -161,6 +161,35 @@ Does each verifier validate exactly one action or outcome independently?
 - Combines multiple actions or outcomes in one query
 - Depends on another verifier's execution to pass
 - Example: Single verifier checks both creation and parent links together
+
+## Issue Link Validation Rules
+
+**CRITICAL: Bi-directional "Relates" Link Validation:**
+
+When verifying issue links with type 'relates', the verifier MUST check that the link is bi-directional:
+- If issue A relates to issue B (A has outward link to B), then B MUST have an inward link from A
+- If issue A relates to issue B (A has inward link from B), then B MUST have an outward link to A
+- Both directions should exist in the issue_link table for a complete 'relates' relationship
+
+**Impact on Scoring:**
+- **Correctness:** A verifier checking 'relates' links that only validates one direction is INCOMPLETE and should score 0
+- **Completeness:** Missing bi-directional validation for 'relates' links means the verifier is not fully covering the requirement
+
+**Example - Correct approach:**
+```sql
+SELECT COUNT(*) FROM issue_link il1
+JOIN issue_link il2 ON il1.outward_issue_id = il2.inward_issue_id 
+  AND il1.inward_issue_id = il2.outward_issue_id
+WHERE il1.link_type_id = (SELECT id FROM issue_link_type WHERE name = 'Relates')
+  AND il1.inward_issue_id = 5
+```
+
+**Example - Incorrect approach (only checks one direction):**
+```sql
+SELECT COUNT(*) FROM issue_link 
+WHERE link_type_id = (SELECT id FROM issue_link_type WHERE name = 'Relates')
+  AND inward_issue_id = 5
+```
 """
 
 
@@ -269,15 +298,11 @@ Use the shell tool to examine files and the database as needed.
         
         self.write_log("📊 Generating Rubric Scores (Structured JSON)...", "INFO")
         
-        try:
-            base_model = LLMFactory.create(self.model_name)
-        except Exception:
-            base_model = LLMFactory.create("claude-sonnet-4-5")
+        base_model = LLMFactory.create("openrouter:google/gemini-2.5-flash-lite", request_timeout=60)
         
-        from langchain_core.language_models.chat_models import BaseChatModel
-        if not isinstance(base_model, BaseChatModel):
-            raise TypeError("Model does not support structured output")
-        structured_model = base_model.with_structured_output(HarnessEvaluationScores)
+        if not hasattr(base_model, 'with_structured_output'):
+            raise TypeError("JSON extraction model does not support structured output")
+        structured_model = base_model.with_structured_output(HarnessEvaluationScores)  # type: ignore[union-attr]
         
         scoring_prompt = f"""
 Based on the following detailed harness evaluation report, provide rubric scores.

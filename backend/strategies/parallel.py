@@ -66,6 +66,8 @@ class ParallelStrategy(ExecutionStrategy):
         agent_class: type,
         context: Any,
         indexed_models: List[Tuple[str, str]],
+        model_timeout: int = 1200,
+        max_retries: int = 0,
         **kwargs
     ) -> List[ModelResult]:
         def run_single(model_name: str, display_name: str) -> ModelResult:
@@ -85,14 +87,76 @@ class ParallelStrategy(ExecutionStrategy):
                     error=str(e)
                 )
         
-        with concurrent.futures.ThreadPoolExecutor(max_workers=len(indexed_models)) as executor:
-            futures = {
-                executor.submit(run_single, model, display): (model, display) 
-                for model, display in indexed_models
-            }
-            results = []
-            for future in concurrent.futures.as_completed(futures):
-                results.append(future.result())
+        results = []
+        pending_models = list(indexed_models)
+        
+        for attempt in range(max_retries + 1):
+            if not pending_models:
+                break
+                
+            if attempt > 0:
+                import logging
+                logging.warning(f"🔄 Retrying {len(pending_models)} failed/timed-out models (attempt {attempt + 1})")
+            
+            with concurrent.futures.ThreadPoolExecutor(max_workers=len(pending_models)) as executor:
+                futures = {
+                    executor.submit(run_single, model, display): (model, display)
+                    for model, display in pending_models
+                }
+                
+                failed_models = []
+                completed_futures = set()
+                
+                try:
+                    for future in concurrent.futures.as_completed(futures, timeout=model_timeout + 60):
+                        completed_futures.add(future)
+                        model, display = futures[future]
+                        try:
+                            result = future.result(timeout=10)
+                            if result.success:
+                                results.append(result)
+                            else:
+                                failed_models.append((model, display))
+                                if attempt == max_retries:
+                                    results.append(result)
+                        except concurrent.futures.TimeoutError:
+                            import logging
+                            logging.warning(f"⏱️ Model {display} timed out getting result")
+                            failed_models.append((model, display))
+                            if attempt == max_retries:
+                                results.append(ModelResult(
+                                    model_name=display,
+                                    output="",
+                                    success=False,
+                                    error=f"Timeout after {model_timeout}s"
+                                ))
+                        except Exception as e:
+                            import logging
+                            logging.warning(f"❌ Model {display} failed: {e}")
+                            failed_models.append((model, display))
+                            if attempt == max_retries:
+                                results.append(ModelResult(
+                                    model_name=display,
+                                    output="",
+                                    success=False,
+                                    error=str(e)
+                                ))
+                except concurrent.futures.TimeoutError:
+                    import logging
+                    logging.warning(f"⏱️ Global timeout reached, handling incomplete futures...")
+                    for future, (model, display) in futures.items():
+                        if future not in completed_futures:
+                            failed_models.append((model, display))
+                            if attempt == max_retries:
+                                results.append(ModelResult(
+                                    model_name=display,
+                                    output="",
+                                    success=False,
+                                    error=f"Global timeout after {model_timeout + 60}s"
+                                ))
+                                future.cancel()
+                
+                pending_models = failed_models
         
         return results
     

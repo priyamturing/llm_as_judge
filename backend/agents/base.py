@@ -1,11 +1,16 @@
 from abc import ABC, abstractmethod
 from typing import Any, Dict, List, Optional, Type
 import subprocess
+import logging
 from langchain_core.tools import BaseTool
 from langchain_core.messages import SystemMessage, AIMessage, ToolMessage, HumanMessage
 from langgraph.graph import END, StateGraph, MessagesState
 from langgraph.prebuilt import ToolNode
 from pydantic import BaseModel, Field
+from tenacity import retry, stop_after_attempt, wait_exponential_jitter, retry_if_exception_type
+import httpx
+import openai
+import anthropic
 
 from backend.core.config import settings
 from backend.core.context import AgentContext
@@ -14,7 +19,7 @@ from backend.llm.factory import LLMFactory
 from backend.llm.registry import LLMRegistry
 
 
-MAX_OUTPUT_LINES = 200
+MAX_OUTPUT_LINES = 300
 
 
 class ShellInput(BaseModel):
@@ -100,7 +105,9 @@ class BaseAgent(ABC):
             description=(
                 "A Linux Shell. Use this to navigate the file system, read code, and query databases. "
                 f"The codebase is located at: {self.context.codebase_root}. "
-                f"Output is limited to {MAX_OUTPUT_LINES} lines - use specific grep patterns or head/tail for large outputs."
+                f"Output is limited to {MAX_OUTPUT_LINES} lines. "
+                "For large outputs: use `jq` for JSON, `LIMIT` for SQL, `head/tail/grep` for text. "
+                "To paginate large files: use `sed -n 'START,ENDp' file` to read specific line ranges."
             )
         )
     
@@ -113,9 +120,54 @@ class BaseAgent(ABC):
     
     def create_graph(self, tools: List[Any]):
         model = self.create_model(tools)
+        write_log = self.write_log
+        model_name = self.model_name
+        agent_name = self.name
+        
+        def log_retry(retry_state):
+            error = retry_state.outcome.exception() if retry_state.outcome else None
+            error_type = type(error).__name__ if error else "Unknown"
+            error_msg = str(error)[:100] if error else "No error details"
+            logging.warning(
+                f"🔄 LLM call failed, retrying... "
+                f"[model={model_name}] [agent={agent_name}] "
+                f"[attempt {retry_state.attempt_number}/5] "
+                f"[error={error_type}: {error_msg}]"
+            )
+        
+        @retry(
+            stop=stop_after_attempt(5),
+            wait=wait_exponential_jitter(initial=1, max=30, jitter=5),
+            retry=retry_if_exception_type((
+                httpx.TimeoutException,
+                httpx.ConnectError,
+                openai.APITimeoutError,
+                openai.APIConnectionError,
+                openai.RateLimitError,
+                openai.InternalServerError,
+                anthropic.APITimeoutError,
+                anthropic.APIConnectionError,
+                anthropic.RateLimitError,
+                anthropic.InternalServerError,
+                ConnectionError,
+                TimeoutError,
+            )),
+            before_sleep=log_retry
+        )
+        def invoke_with_retry(messages):
+            return model.invoke(messages)
         
         def call_model(state: MessagesState):
-            return {"messages": [model.invoke(state['messages'])]}
+            try:
+                result = invoke_with_retry(state['messages'])
+                return {"messages": [result]}
+            except Exception as e:
+                logging.error(
+                    f"❌ LLM call failed after 5 retries "
+                    f"[model={model_name}] [agent={agent_name}] "
+                    f"[error={type(e).__name__}: {str(e)[:150]}]"
+                )
+                raise
 
         def should_continue(state: MessagesState):
             return "tools" if state['messages'][-1].tool_calls else END
@@ -130,11 +182,26 @@ class BaseAgent(ABC):
         
         return workflow.compile()
     
+    def _extract_text_content(self, content: Any) -> str:
+        if content is None:
+            return ""
+        if isinstance(content, str):
+            return content
+        if isinstance(content, list):
+            text_parts = []
+            for block in content:
+                if isinstance(block, dict) and block.get("type") == "text":
+                    text_parts.append(block.get("text", ""))
+                elif isinstance(block, str):
+                    text_parts.append(block)
+            return "".join(text_parts)
+        return str(content)
+    
     def process_stream_event(self, msg: Any) -> Optional[str]:
         if isinstance(msg, AIMessage):
             self.step_count += 1
             self.write_log(f"\n{'─'*80}", "STEP")
-            self.write_log(f"📍 STEP {self.step_count}: AGENT REASONING", "STEP")
+            self.write_log(f"📍 STEP {self.step_count} [{self.model_name}] [{self.name}]", "STEP")
             self.write_log(f"{'─'*80}", "STEP")
             
             if hasattr(msg, 'additional_kwargs') and 'thinking' in msg.additional_kwargs:
@@ -143,7 +210,7 @@ class BaseAgent(ABC):
                 self.write_log(f"🧠 Extended Thinking: {thinking_preview}", "THINKING")
             
             if msg.content:
-                content_str = str(msg.content)
+                content_str = self._extract_text_content(msg.content)
                 content_preview = content_str[:500] + "..." if len(content_str) > 500 else content_str
                 self.write_log(f"💭 Response: {content_preview}", "RESPONSE")
             
@@ -165,7 +232,7 @@ class BaseAgent(ABC):
             result_preview = str(msg.content)[:1000] + "..." if len(str(msg.content)) > 1000 else str(msg.content)
             self.write_log(f"   {result_preview}", "RESULT")
         
-        return str(msg.content) if msg.content else None
+        return self._extract_text_content(msg.content) if msg.content else None
     
     def run(self) -> str:
         tools = self.get_tools()

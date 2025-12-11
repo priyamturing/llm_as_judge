@@ -23,3 +23,5 @@ celery_app.autodiscover_tasks(['backend.worker'])
 
 
 
+
+

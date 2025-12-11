@@ -45,11 +45,17 @@ class ExecutionStrategy(ABC):
         from backend.strategies.single import SingleModelStrategy
         from backend.strategies.parallel import ParallelStrategy
         from backend.strategies.consensus import ConsensusStrategy
+        from backend.strategies.evaluation_consensus import (
+            PromptConsensusStrategy,
+            VerifierConsensusStrategy,
+        )
         
         strategies = {
             "single": SingleModelStrategy(),
             "parallel": ParallelStrategy(),
             "consensus": ConsensusStrategy(),
+            "prompt_consensus": PromptConsensusStrategy(),
+            "verifier_consensus": VerifierConsensusStrategy(),
         }
         
         if strategy_type not in strategies:

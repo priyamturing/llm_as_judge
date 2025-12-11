@@ -13,6 +13,7 @@ services:
       - OPENAI_API_KEY=${OPENAI_API_KEY}
       - OPENROUTER_API_KEY=${OPENROUTER_API_KEY}
       - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY}
+      - XAI_API_KEY=${XAI_API_KEY}
       - STATIC_DIR=/app/frontend
       - TEMP_DATA_DIR=/app/temp_data
     ports:
@@ -23,6 +24,6 @@ services:
       - ./temp_data:/app/temp_data:rw
       - ./task_250.json:/app/task_250.json:ro
       - ./tool_schema.json:/app/tool_schema.json:ro
-      - /Users/ipriyam26/Programming/claude/master/jira.db:/app/jira.db:ro
+      - /Users/ipriyam26/Programming/llm_as_judge/jira.db:/app/jira.db:ro
     depends_on:
       - redis
